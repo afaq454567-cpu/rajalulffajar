@@ -1,1 +1,13 @@
-[]
+[
+  {
+    "id": "r01",
+    "title": "Wake Up for Fajar Rijalul Fajar childrens",
+    "category": "Fajr, Quran, Dua",
+    "video": "videos/r01-wake-up-for-fajar-rijalul-fajar-children.mp4",
+    "thumb": "videos/r01-wake-up-for-fajar-rijalul-fajar-children.jpg",
+    "duration": "0:26",
+    "tags": "#fajr #reminder",
+    "likes": "20",
+    "date": "2026-11-30"
+  }
+]
