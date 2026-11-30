@@ -443,6 +443,11 @@ async function putFile(path,data,message){
 }
 $('pub').onclick=async()=>{
   const c=cfg();$('log').textContent='';
+  if(cur.file||lowFile||$('vu').value.trim()&&!editing){
+    log('✗ You chose a video but have not added it to the list yet.\n  Scroll down in “Add a video”, press “Add to list”, then press this button again.');
+    $('save').scrollIntoView({behavior:'smooth',block:'center'});return;
+  }
+  if(!items.length&&!confirm('The list is empty. Publishing now will remove every video from the app. Continue?'))return;
   if(!c.o||!c.r||!c.t){log('GitHub connection is incomplete.');return}
   $('pub').disabled=true;
   try{
