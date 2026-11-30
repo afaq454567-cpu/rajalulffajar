@@ -135,10 +135,14 @@ $('clr').onclick=()=>{$('q').value='';query='';$('clr').hidden=true;draw();$('q'
    The first tap on a card starts it WITH sound (a real user gesture), and because
    the same element keeps playing, browsers (Chrome, Safari/iOS, WebViews) let every
    following swipe autoplay with sound too. */
-let io=null,pv=null,cur=-1,L=[],soundBlocked=false,userPaused=false,tt=0;
+let io=null,pv=null,cur=-1,L=[],soundBlocked=false,userPaused=false,tt=0,wd=0;
 const slideEl=i=>$('v').querySelector('.s[data-i="'+i+'"]');
 function toast(m){const e=$('tt');e.textContent=m;e.style.display='block';clearTimeout(tt);tt=setTimeout(()=>e.style.display='none',3500)}
 function setMuteBtn(){$('m').textContent=(muted||soundBlocked)?'🔇':'🔊'}
+function showErr(i,html){
+  const s=slideEl(i);if(!s)return;
+  s.querySelector('.err').innerHTML=html;s.classList.remove('ld');s.classList.add('er');
+}
 function getVideo(){
   if(pv)return pv;
   pv=document.createElement('video');
@@ -146,12 +150,17 @@ function getVideo(){
   pv.setAttribute('playsinline','');pv.setAttribute('webkit-playsinline','');
   pv.setAttribute('controlsList','nodownload noremoteplayback');
   pv.addEventListener('timeupdate',()=>{const s=slideEl(cur);if(s&&pv.duration)s.querySelector('.bar i').style.width=(pv.currentTime/pv.duration*100)+'%'});
-  const ready=()=>{const s=slideEl(cur);s&&s.classList.remove('ld','er')};
+  const ready=()=>{clearTimeout(wd);const s=slideEl(cur);s&&s.classList.remove('ld','er')};
   // vertical video on a vertical screen fills it like real reels; other shapes are never cropped
   pv.addEventListener('loadedmetadata',()=>{pv.style.objectFit=(pv.videoHeight>=pv.videoWidth&&innerHeight>innerWidth)?'cover':'contain'});
   pv.addEventListener('playing',ready);pv.addEventListener('canplay',ready);
   pv.addEventListener('waiting',()=>{const s=slideEl(cur);s&&!pv.paused&&s.classList.add('ld')});
-  pv.addEventListener('error',()=>{const s=slideEl(cur);if(s&&pv.getAttribute('src')){s.classList.remove('ld');s.classList.add('er')}});
+  pv.addEventListener('error',()=>{
+    if(!pv.getAttribute('src'))return;
+    clearTimeout(wd);
+    const c=pv.error&&pv.error.code;
+    showErr(cur,c==2?'Network problem while loading the video.<br>Tap to try again.':c==3?'This video file is damaged or uses an unsupported codec.<br>Re-export it as H.264 MP4.':'The video file was not found or its format is not supported.<br>Check the file is published and is H.264 MP4. Tap to retry.');
+  });
   return pv;
 }
 function startPlay(el){
@@ -181,6 +190,8 @@ function activate(i,force){
   el.muted=muted||soundBlocked;
   el.src=x.video;
   startPlay(el);
+  clearTimeout(wd);
+  wd=setTimeout(()=>{if(cur===i&&el.readyState<3)showErr(i,'Still not loading after 12 seconds.<br>The file may be too big or not optimized for streaming.<br>Tap to try again.')},12000);
   const id=vid(x);if(!watched.has(id)){watched.add(id);post('watched')}
 }
 function play(start){
@@ -226,7 +237,7 @@ function tog(k,id,b,on,off){
 }
 function closeUI(){
   const v=$('v');
-  io&&io.disconnect();io=null;
+  io&&io.disconnect();io=null;clearTimeout(wd);
   if(pv){pv.pause();pv.removeAttribute('src');pv.load();if(pv.parentNode)pv.parentNode.removeChild(pv)}
   cur=-1;soundBlocked=false;
   v.style.display='none';v.innerHTML='';$('top').style.display='none';$('tt').style.display='none';document.body.style.overflow='';
