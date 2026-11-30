@@ -1,1 +1,13 @@
-[]
+[
+  {
+    "id": "r01",
+    "title": "Wake Up for Fajr",
+    "category": "Fajr, Quran, Dua",
+    "video": "videos/r01-wake-up-for-fajr.mp4",
+    "thumb": "videos/r01-wake-up-for-fajr.jpg",
+    "duration": "0:26",
+    "tags": "",
+    "likes": "0",
+    "date": "2026-11-30"
+  }
+]
