@@ -41,8 +41,13 @@ p.sub{text-align:center;font-size:clamp(12px,2.8vw,15px);opacity:.8;margin-botto
 .c span{position:absolute;left:10px;bottom:10px;right:10px;font-size:clamp(12px,3.2vw,14px);line-height:1.3;z-index:1;text-shadow:0 1px 4px #000}
 .msg{text-align:center;padding:40px 10px;opacity:.8;grid-column:1/-1}
 #v{position:fixed;inset:0;background:#000;display:none;overflow-y:scroll;scroll-snap-type:y mandatory;overscroll-behavior:contain;z-index:9}
-.s{height:100vh;height:100dvh;scroll-snap-align:start;scroll-snap-stop:always;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden}
-.s video{width:100%;height:100%;object-fit:contain;background:#000}
+.s{height:100vh;height:100dvh;scroll-snap-align:start;scroll-snap-stop:always;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#000 center/cover no-repeat}
+.s video{width:100%;height:100%;object-fit:contain;background:transparent;display:block}
+#v{touch-action:pan-y}
+.sp{position:absolute;top:50%;left:50%;width:38px;height:38px;margin:-19px 0 0 -19px;border:3px solid rgba(255,255,255,.25);border-top-color:var(--gold);border-radius:50%;animation:spin .8s linear infinite;display:none;z-index:1;pointer-events:none}
+.s.ld .sp{display:block}
+@keyframes spin{to{transform:rotate(360deg)}}
+#tt{position:fixed;left:50%;bottom:calc(90px + var(--sb));transform:translateX(-50%);background:rgba(0,0,0,.72);color:#fff;padding:9px 16px;border-radius:20px;font-size:13px;z-index:11;display:none;pointer-events:none;max-width:90vw;text-align:center}
 .s::after{content:"";position:absolute;inset:auto 0 0 0;height:35%;background:linear-gradient(transparent,rgba(0,0,0,.6));pointer-events:none}
 .i{position:absolute;left:calc(14px + var(--sl));bottom:calc(26px + var(--sb));right:calc(84px + var(--sr));text-shadow:0 1px 6px #000;z-index:2;max-width:560px}
 .i b{font-size:clamp(15px,4vw,19px)}
@@ -54,7 +59,8 @@ p.sub{text-align:center;font-size:clamp(12px,2.8vw,15px);opacity:.8;margin-botto
 .flash{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) scale(.6);font-size:64px;opacity:0;pointer-events:none;z-index:3}
 .flash.go{animation:fl .5s ease-out}
 @keyframes fl{0%{opacity:.9;transform:translate(-50%,-50%) scale(.6)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.2)}}
-.err{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:30px;color:#fff;opacity:.85;z-index:1}
+.err{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:30px;color:#fff;opacity:.85;z-index:1}
+.s.er .err{display:flex}
 .top{position:fixed;top:calc(10px + var(--st));left:calc(12px + var(--sl));right:calc(12px + var(--sr));z-index:10;display:none;justify-content:space-between;pointer-events:none}
 .top button{pointer-events:auto;background:rgba(0,0,0,.5);color:#fff;border:0;border-radius:50%;width:44px;height:44px;font-size:20px}
 @media(min-width:900px) and (min-aspect-ratio:1/1){.s video{max-width:min(100%,calc(100dvh*9/16*1.15));}.i{left:calc(50% - min(50vw,calc(100dvh*9/16*.575)) + 14px)}.a{right:calc(50% - min(50vw,calc(100dvh*9/16*.575)) + 10px)}}
@@ -72,6 +78,7 @@ p.sub{text-align:center;font-size:clamp(12px,2.8vw,15px);opacity:.8;margin-botto
 </div>
 <div class="top" id="top"><button id="x" aria-label="Close">✕</button><button id="m" aria-label="Mute">🔊</button></div>
 <div id="v"></div>
+<div id="tt"></div>
 <script>
 const $=id=>document.getElementById(id);
 let all=[],cat='All',query='',muted=false,open=false;
@@ -123,15 +130,71 @@ let t;$('q').oninput=e=>{$('clr').hidden=!e.target.value;clearTimeout(t);t=setTi
 $('q').onkeydown=e=>{if(e.key=='Enter')e.target.blur()};
 $('clr').onclick=()=>{$('q').value='';query='';$('clr').hidden=true;draw();$('q').focus()};
 
-let io1,io2;
+/* ===== Reels player =====
+   ONE shared <video> element is moved into whichever slide is on screen.
+   The first tap on a card starts it WITH sound (a real user gesture), and because
+   the same element keeps playing, browsers (Chrome, Safari/iOS, WebViews) let every
+   following swipe autoplay with sound too. */
+let io=null,pv=null,cur=-1,L=[],soundBlocked=false,userPaused=false,tt=0;
+const slideEl=i=>$('v').querySelector('.s[data-i="'+i+'"]');
+function toast(m){const e=$('tt');e.textContent=m;e.style.display='block';clearTimeout(tt);tt=setTimeout(()=>e.style.display='none',3500)}
+function setMuteBtn(){$('m').textContent=(muted||soundBlocked)?'🔇':'🔊'}
+function getVideo(){
+  if(pv)return pv;
+  pv=document.createElement('video');
+  pv.loop=true;pv.playsInline=true;pv.preload='auto';pv.disablePictureInPicture=true;
+  pv.setAttribute('playsinline','');pv.setAttribute('webkit-playsinline','');
+  pv.setAttribute('controlsList','nodownload noremoteplayback');
+  pv.addEventListener('timeupdate',()=>{const s=slideEl(cur);if(s&&pv.duration)s.querySelector('.bar i').style.width=(pv.currentTime/pv.duration*100)+'%'});
+  const ready=()=>{const s=slideEl(cur);s&&s.classList.remove('ld','er')};
+  // vertical video on a vertical screen fills it like real reels; other shapes are never cropped
+  pv.addEventListener('loadedmetadata',()=>{pv.style.objectFit=(pv.videoHeight>=pv.videoWidth&&innerHeight>innerWidth)?'cover':'contain'});
+  pv.addEventListener('playing',ready);pv.addEventListener('canplay',ready);
+  pv.addEventListener('waiting',()=>{const s=slideEl(cur);s&&!pv.paused&&s.classList.add('ld')});
+  pv.addEventListener('error',()=>{const s=slideEl(cur);if(s&&pv.getAttribute('src')){s.classList.remove('ld');s.classList.add('er')}});
+  return pv;
+}
+function startPlay(el){
+  const p=el.play();
+  if(p&&p.catch)p.catch(err=>{
+    if(err&&err.name==='AbortError')return;            // a newer video replaced this one
+    if(!el.muted){                                      // browser refused sound: play silently, ask for a tap
+      el.muted=true;soundBlocked=true;setMuteBtn();
+      toast('Tap the screen to turn sound on 🔊');
+      const q=el.play();q&&q.catch(()=>{});
+    }
+  });
+}
+function unmute(){
+  muted=false;soundBlocked=false;setMuteBtn();$('tt').style.display='none';
+  if(pv){pv.muted=false;if(!userPaused)startPlay(pv)}
+}
+function activate(i,force){
+  if(i===cur&&!force)return;
+  const s=slideEl(i),x=L[i];if(!s||!x)return;
+  const prev=slideEl(cur);prev&&prev.classList.remove('ld','er');
+  cur=i;userPaused=false;
+  const el=getVideo();
+  s.insertBefore(el,s.firstChild);
+  s.classList.remove('er');s.classList.add('ld');
+  s.querySelector('.bar i').style.width='0';
+  el.muted=muted||soundBlocked;
+  el.src=x.video;
+  startPlay(el);
+  const id=vid(x);if(!watched.has(id)){watched.add(id);post('watched')}
+}
 function play(start){
-  const l=list(),v=$('v'),likes=ls('likes',[]),saved=ls('saved',[]);
-  v.innerHTML=l.map((x,i)=>`<section class="s" data-i="${i}"><video data-src="${esc(x.video)}" poster="${esc(x.thumb||'')}" loop playsinline webkit-playsinline preload="none" controlsList="nodownload noremoteplayback" disablePictureInPicture></video>
+  const v=$('v'),likes=ls('likes',[]),saved=ls('saved',[]);
+  L=list();cur=-1;
+  v.innerHTML=L.map((x,i)=>`<section class="s" data-i="${i}">
+  <div class="sp"></div><div class="err">This video could not be loaded.<br>Tap to try again.</div>
   <div class="flash"></div><div class="bar"><i></i></div>
   <div class="i"><b>${esc(x.title)}</b><small>${esc(tagsOf(x))}</small></div>
   <div class="a"><button data-l="${esc(vid(x))}" aria-label="Like">${likes.includes(vid(x))?'❤️':'🤍'}</button><span>${esc(x.likes||'')}</span><button data-s="${esc(vid(x))}" aria-label="Save">${saved.includes(vid(x))?'🔖':'📑'}</button></div></section>`).join('');
+  v.querySelectorAll('.s').forEach((s,i)=>{if(L[i].thumb)s.style.backgroundImage=cssUrl(L[i].thumb)});
   v.style.display='block';$('top').style.display='flex';document.body.style.overflow='hidden';
   if(!open){history.pushState({p:1},'');open=true}
+  setMuteBtn();
   v.onclick=e=>{
     const b=e.target.closest('button');
     if(b){
@@ -139,38 +202,21 @@ function play(start){
       else if(b.dataset.s){tog('saved',b.dataset.s,b,'🔖','📑')}
       return;
     }
-    const s=e.target.closest('.s');if(!s)return;
-    const el=s.querySelector('video'),f=s.querySelector('.flash');
-    if(el.paused){el.play().catch(()=>{});f.textContent='▶'}else{el.pause();f.textContent='⏸'}
+    const s=e.target.closest('.s');if(!s||!pv)return;
+    if(soundBlocked){unmute();return}                   // first tap = sound on
+    if(s.classList.contains('er')){activate(cur,true);return}
+    const f=s.querySelector('.flash');
+    if(pv.paused){userPaused=false;startPlay(pv);f.textContent='▶'}else{userPaused=true;pv.pause();f.textContent='⏸'}
     f.classList.remove('go');void f.offsetWidth;f.classList.add('go');
   };
-  v.querySelectorAll('video').forEach(el=>{
-    el.muted=muted;
-    el.addEventListener('timeupdate',()=>{const b=el.parentNode.querySelector('.bar i');if(el.duration)b.style.width=(el.currentTime/el.duration*100)+'%'});
-  });
-  v.addEventListener('error',e=>{
-    if(e.target.tagName=='VIDEO'&&!e.target.parentNode.querySelector('.err')){
-      const d=document.createElement('div');d.className='err';d.textContent='This video could not be loaded.';e.target.parentNode.appendChild(d);
-    }
-  },true);
-  io1&&io1.disconnect();io2&&io2.disconnect();
-  // load video source only when the slide is near the screen (saves data)
-  io2=new IntersectionObserver(es=>es.forEach(e=>{
-    const el=e.target.querySelector('video');
-    if(e.isIntersecting&&!el.src&&el.dataset.src){el.src=el.dataset.src;el.preload='auto'}
-  }),{root:v,rootMargin:'100% 0px'});
-  io1=new IntersectionObserver(es=>es.forEach(e=>{
-    const el=e.target.querySelector('video');
-    if(e.isIntersecting){
-      if(!el.src){el.src=el.dataset.src}
-      el.muted=muted;
-      el.play().catch(()=>{el.muted=true;el.play().catch(()=>{})});
-      const id=vid(l[+e.target.dataset.i]);
-      if(!watched.has(id)){watched.add(id);post('watched')}
-    }else{el.pause();el.currentTime=0}
-  }),{root:v,threshold:.7});
-  v.querySelectorAll('.s').forEach(s=>{io1.observe(s);io2.observe(s)});
-  v.scrollTo({top:start*v.clientHeight,behavior:'instant'});
+  io&&io.disconnect();
+  // the slide that is mostly on screen becomes the playing one (swipe up/down)
+  io=new IntersectionObserver(es=>es.forEach(e=>{
+    if(e.isIntersecting&&e.intersectionRatio>=.6)activate(+e.target.dataset.i);
+  }),{root:v,threshold:[.6]});
+  v.scrollTop=start*v.clientHeight;
+  activate(start);                                       // runs inside the user's tap → sound is allowed
+  v.querySelectorAll('.s').forEach(s=>io.observe(s));
 }
 function tog(k,id,b,on,off){
   const a=ls(k,[]),i=a.indexOf(id);
@@ -180,14 +226,23 @@ function tog(k,id,b,on,off){
 }
 function closeUI(){
   const v=$('v');
-  v.querySelectorAll('video').forEach(e=>{e.pause();e.removeAttribute('src');e.load()});
-  io1&&io1.disconnect();io2&&io2.disconnect();
-  v.style.display='none';v.innerHTML='';$('top').style.display='none';document.body.style.overflow='';
+  io&&io.disconnect();io=null;
+  if(pv){pv.pause();pv.removeAttribute('src');pv.load();if(pv.parentNode)pv.parentNode.removeChild(pv)}
+  cur=-1;soundBlocked=false;
+  v.style.display='none';v.innerHTML='';$('top').style.display='none';$('tt').style.display='none';document.body.style.overflow='';
   open=false;draw();chips();
 }
 $('x').onclick=()=>open?history.back():closeUI();
 window.addEventListener('popstate',()=>{if(open)closeUI()});
-$('m').onclick=()=>{muted=!muted;$('m').textContent=muted?'🔇':'🔊';$('v').querySelectorAll('video').forEach(e=>e.muted=muted)};
+$('m').onclick=()=>{
+  if(muted||soundBlocked){unmute()}
+  else{muted=true;if(pv)pv.muted=true;setMuteBtn()}
+};
+// stop when the page/app goes to the background, continue when it comes back
+document.addEventListener('visibilitychange',()=>{
+  if(!open||!pv)return;
+  if(document.hidden)pv.pause();else if(!userPaused&&pv.getAttribute('src'))startPlay(pv);
+});
 document.addEventListener('keydown',e=>{
   if(!open)return;
   const v=$('v');
