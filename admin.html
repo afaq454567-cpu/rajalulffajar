@@ -118,7 +118,7 @@ details summary{cursor:pointer;color:var(--gold);font-size:14px}
   <div class="row"><div><label>GitHub username</label><input id="go"></div><div><label>Repository</label><input id="gr"></div></div>
   <div class="row"><div><label>Branch</label><input id="gb"></div><div><label>Videos folder</label><input id="gf"></div></div>
   <label>Access token</label><input id="gt" type="password" autocomplete="off">
-  <button class="btn o" id="gs">Save connection</button>
+  <button class="btn o" id="gs">Save connection</button><button class="btn o" id="gtest">Test connection</button>
   <p class="msg" id="gm"></p>
   <details style="margin-top:8px"><summary>Change admin password</summary>
    <label>New password (min 10 characters)</label><input id="np1" type="password" autocomplete="new-password">
@@ -332,11 +332,30 @@ async function gh(path,method,body){
   return fetch(`https://api.github.com/repos/${encodeURIComponent(c.o)}/${encodeURIComponent(c.r)}/contents/${path.split('/').map(encodeURIComponent).join('/')}${method=='GET'?'?ref='+encodeURIComponent(c.b)+'&t='+Date.now():''}`,
    {method,headers:{Authorization:'Bearer '+c.t,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},body});
 }
+async function checkConn(){
+  const c=cfg();
+  const base='https://api.github.com/repos/'+encodeURIComponent(c.o)+'/'+encodeURIComponent(c.r);
+  const h={Authorization:'Bearer '+c.t,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
+  let r;
+  try{r=await fetch(base,{headers:h})}catch(e){throw new Error('Could not reach GitHub. Check your internet connection.')}
+  if(r.status==401)throw new Error('GitHub rejected the token (expired or wrong). Create a new token and save it in GitHub connection.');
+  if(r.status==404)throw new Error('Repository "'+c.o+'/'+c.r+'" was not found with this token. Either the username/repository is spelled wrong, or the token was not given access to this repository. Fix: GitHub → Settings → Developer settings → Fine-grained tokens → edit the token → Repository access → select "'+c.r+'", and Permissions → Contents: Read and write.');
+  if(!r.ok)throw new Error('GitHub error '+r.status+' while checking the repository.');
+  const j=await r.json();
+  if(j.permissions&&j.permissions.push===false)throw new Error('The token can only READ this repository. Edit the token and set Permissions → Contents: Read and write.');
+  const b=await fetch(base+'/branches/'+encodeURIComponent(c.b),{headers:h});
+  if(b.status==404)throw new Error('Branch "'+c.b+'" does not exist in this repository'+(j.default_branch?' (default branch is "'+j.default_branch+'")':'')+'. Fix the Branch field.');
+  return j;
+}
+$('gtest').onclick=async()=>{
+  msg('gm','Testing…');
+  try{const j=await checkConn();msg('gm','Connection OK ✓ — '+j.full_name+' (write access)','ok')}catch(e){msg('gm',e.message,'er')}
+};
 async function loadSite(){
   try{
     const r=await gh('videos.json','GET');
     if(r.status==200){const j=await r.json();items=JSON.parse(dec.decode(b2ab(j.content.replace(/\s/g,''))));if(!Array.isArray(items))items=[]}
-    else if(r.status==404)items=[];
+    else if(r.status==404){await checkConn();items=[]}
     else throw new Error(r.status==401||r.status==403?'GitHub denied access. Check the token and its permissions.':'GitHub error '+r.status);
     render();msg('fm','Loaded '+items.length+' videos from GitHub','ok');
   }catch(e){items=[];render();msg('fm',e.message||'Could not reach GitHub.','er')}
@@ -345,18 +364,27 @@ $('reload').onclick=()=>{if(!pending.size||confirm('Unpublished new videos will 
 const jsonText=()=>JSON.stringify(items,null,2)+'\n';
 function log(t){const l=$('log');l.hidden=false;l.textContent+=t+'\n';l.scrollTop=l.scrollHeight}
 async function putFile(path,data,message){
-  const c=cfg();let sha;
-  const g=await gh(path,'GET');
-  if(g.status==200)sha=(await g.json()).sha;
-  else if(g.status==401||g.status==403)throw new Error('GitHub denied access (check token permissions).');
-  const r=await gh(path,'PUT',JSON.stringify({message,content:await b64(data),branch:c.b,sha}));
-  if(!r.ok){let m='';try{m=(await r.json()).message}catch(e){}throw new Error(path+': '+(m||r.status))}
+  const c=cfg();const content=await b64(data);
+  for(let attempt=0;attempt<3;attempt++){
+    let sha;
+    const g=await gh(path,'GET');
+    if(g.status==200)sha=(await g.json()).sha;
+    else if(g.status==401||g.status==403)throw new Error('GitHub denied access (check token permissions).');
+    const r=await gh(path,'PUT',JSON.stringify({message,content,branch:c.b,sha}));
+    if(r.ok)return;
+    if((r.status==409||r.status==422)&&attempt<2)continue; // file changed meanwhile: re-read sha and retry
+    let m='';try{m=(await r.json()).message}catch(e){}
+    if(r.status==404)throw new Error(path+': GitHub says Not Found. The token has no write access to "'+c.o+'/'+c.r+'" (or the repo/branch name is wrong). Press “Test connection” for the exact cause.');
+    if(r.status==403)throw new Error(path+': permission denied — set the token’s Contents permission to Read and write.');
+    throw new Error(path+': '+(m||r.status));
+  }
 }
 $('pub').onclick=async()=>{
   const c=cfg();$('log').textContent='';
   if(!c.o||!c.r||!c.t){log('GitHub connection is incomplete.');return}
   $('pub').disabled=true;
   try{
+    log('Checking GitHub connection …');await checkConn();log('  OK ✓');
     const used=[...pending.entries()].filter(([p])=>items.some(i=>i.video===p||i.thumb===p));
     for(const [p,f] of used){log('Uploading '+p+' …');await putFile(p,f,'Add '+p.split('/').pop());log('  done ✓')}
     log('Updating videos.json …');await putFile('videos.json',jsonText(),'Update videos.json');
