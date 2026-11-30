@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Rijalul Fajr - Video Manager</title>
+<style>
+:root{--bg1:#0b3a2c;--bg2:#041a13;--gold:#e9b949;--cream:#f3e7d3;--card:#0e3a2d}
+*{box-sizing:border-box;margin:0}
+body{min-height:100vh;background:linear-gradient(var(--bg1),var(--bg2)) fixed;color:var(--cream);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:16px;font-size:15px}
+.wrap{max-width:1150px;margin:auto}
+h1{font-size:clamp(20px,4vw,28px);text-align:center;margin-bottom:4px}
+.sub{text-align:center;opacity:.75;font-size:13px;margin-bottom:16px}
+h2{font-size:16px;color:var(--gold);margin-bottom:10px}
+.cols{display:grid;gap:14px;grid-template-columns:1fr}
+@media(min-width:900px){.cols{grid-template-columns:420px 1fr;align-items:start}}
+.card{background:rgba(14,58,45,.9);border:1px solid rgba(233,185,73,.35);border-radius:16px;padding:14px;margin-bottom:14px}
+label{display:block;font-size:12px;color:var(--gold);margin:10px 0 4px}
+input,select,textarea{width:100%;padding:10px 12px;font-size:16px;color:var(--cream);background:rgba(0,0,0,.28);border:1px solid rgba(233,185,73,.4);border-radius:10px;outline:none;font-family:inherit}
+input[type=file]{padding:8px;font-size:14px}
+input:focus{border-color:var(--gold)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button,.btn{padding:9px 14px;border-radius:20px;border:1px solid rgba(233,185,73,.5);background:transparent;color:var(--cream);font-size:13px;cursor:pointer}
+.seg button.on{background:var(--cream);color:#041a13;font-weight:600}
+.btn{background:var(--gold);color:#041a13;font-weight:700;border-color:var(--gold);margin-top:12px;margin-right:6px}
+.btn.o{background:transparent;color:var(--cream);font-weight:500}
+.btn.d{border-color:#e57373;color:#e57373;background:transparent}
+.btn:disabled{opacity:.5}
+video#pv{width:100%;max-height:260px;margin-top:10px;border-radius:10px;background:#000}
+img#tp{width:90px;aspect-ratio:3/4;object-fit:cover;border-radius:8px;margin-top:8px;border:1px solid rgba(233,185,73,.4)}
+.item{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid rgba(233,185,73,.2)}
+.item:last-child{border:0}
+.item img,.item .ph{width:48px;height:64px;object-fit:cover;border-radius:6px;flex:none;background:#0b3a2c}
+.item .m{flex:1;min-width:0}
+.item .m b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .m small{opacity:.7}
+.item .ac{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.item .ac button{padding:6px 10px;font-size:12px;margin:0}
+.msg{font-size:13px;margin-top:8px;min-height:18px}
+.ok{color:#8ee6a8}.er{color:#ff9a9a}
+pre#log{font-size:12px;background:rgba(0,0,0,.35);padding:10px;border-radius:10px;max-height:180px;overflow:auto;white-space:pre-wrap;margin-top:10px}
+small.h{display:block;opacity:.7;font-size:12px;margin-top:4px;line-height:1.4}
+details summary{cursor:pointer;color:var(--gold);font-size:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>رجال الفجر — Video Manager</h1>
+<p class="sub">Add, edit and publish reels without touching code</p>
+
+<div class="cols">
+<div>
+ <div class="card">
+  <h2 id="ft">Add a video</h2>
+  <label>Title *</label><input id="t" maxlength="120" placeholder="e.g. Wake up for Fajr">
+  <label>Category *</label><input id="cat" list="cats" placeholder="Fajr, Quran, Dua…"><datalist id="cats"></datalist>
+  <label>Video source</label>
+  <div class="seg" id="srcSeg"><button data-m="file" class="on">Upload MP4</button><button data-m="url">Video link / path</button></div>
+  <div id="srcFile"><input type="file" id="vf" accept="video/mp4,.mp4"><small class="h">MP4 (H.264), vertical 720×1280, under ~20 MB is best.</small></div>
+  <div id="srcUrl" hidden><input id="vu" placeholder="https://…/video.mp4  or  videos/name.mp4"></div>
+  <video id="pv" controls playsinline hidden></video>
+  <label>Thumbnail</label>
+  <div class="seg" id="thSeg"><button data-m="auto" class="on">Auto from video</button><button data-m="file">Upload image</button><button data-m="url">Link</button><button data-m="none">None</button></div>
+  <input type="file" id="tf" accept="image/*" hidden style="margin-top:8px">
+  <input id="tu" hidden placeholder="https://…/thumb.jpg  or  videos/thumb.jpg" style="margin-top:8px">
+  <img id="tp" hidden alt="">
+  <div class="row"><div><label>Duration</label><input id="du" placeholder="auto e.g. 0:30"></div><div><label>Likes (shown text)</label><input id="lk" placeholder="0"></div></div>
+  <label>Tags</label><input id="tg" placeholder="#fajr #reminder">
+  <button class="btn" id="save">Add to list</button><button class="btn o" id="cancel" hidden>Cancel edit</button>
+  <p class="msg" id="fm"></p>
+ </div>
+
+ <div class="card">
+  <h2>GitHub publishing (optional)</h2>
+  <small class="h" style="margin:0 0 6px">Lets this page upload videos and update videos.json straight to your repo. Without it, use “Download videos.json” and upload files by hand.</small>
+  <div class="row"><div><label>GitHub username</label><input id="go" placeholder="afaq454567-cpu"></div><div><label>Repository</label><input id="gr" placeholder="rajalulffajar"></div></div>
+  <div class="row"><div><label>Branch</label><input id="gb" value="main"></div><div><label>Videos folder</label><input id="gf" value="videos"></div></div>
+  <label>Access token</label><input id="gt" type="password" autocomplete="off" placeholder="github_pat_…">
+  <label style="display:flex;gap:8px;align-items:center;color:var(--cream)"><input type="checkbox" id="gk" style="width:auto"> Remember on this device</label>
+  <details style="margin-top:8px"><summary>How to get a token</summary>
+   <small class="h">GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate. Choose only this repository, set Permissions → Contents: <b>Read and write</b>. Paste it here. It stays in your browser and is sent only to api.github.com. Don't share this page's link.</small></details>
+  <button class="btn o" id="gs">Save settings</button>
+ </div>
+</div>
+
+<div>
+ <div class="card">
+  <h2>Videos (<span id="n">0</span>)</h2>
+  <div class="seg" style="margin-bottom:8px"><button class="btn o" id="reload" style="margin:0">Reload from site</button><label class="btn o" style="margin:0;display:inline-block;color:var(--cream)">Open videos.json<input type="file" id="jf" accept=".json,application/json" hidden></label></div>
+  <div id="list"></div>
+ </div>
+ <div class="card">
+  <h2>Save changes</h2>
+  <button class="btn" id="pub">Publish to GitHub</button>
+  <button class="btn o" id="dl">Download videos.json</button>
+  <button class="btn o" id="cp">Copy JSON</button>
+  <small class="h">Publishing uploads new MP4/thumbnail files and then updates videos.json. The app shows the changes after GitHub Pages rebuilds (about 1–2 minutes). Deleting a video here removes it from the app but does not delete the file from your repo.</small>
+  <pre id="log" hidden></pre>
+ </div>
+</div>
+</div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let items=[],pending=new Map(),editing=null,srcMode='file',thMode='auto',cur={file:null,thumb:null,dur:''},memToken='';
+const CFG='rf_admin_cfg';
+
+// ---------- settings ----------
+function loadCfg(){try{const c=JSON.parse(localStorage.getItem(CFG)||'{}');$('go').value=c.o||'';$('gr').value=c.r||'';$('gb').value=c.b||'main';$('gf').value=c.f||'videos';if(c.t){$('gt').value=c.t;$('gk').checked=true}}catch(e){}}
+function cfg(){return{o:$('go').value.trim(),r:$('gr').value.trim(),b:$('gb').value.trim()||'main',f:($('gf').value.trim()||'videos').replace(/^\/+|\/+$/g,''),t:$('gt').value.trim()}}
+$('gs').onclick=()=>{const c=cfg();try{localStorage.setItem(CFG,JSON.stringify({o:c.o,r:c.r,b:c.b,f:c.f,t:$('gk').checked?c.t:''}))}catch(e){}msg('fm','Settings saved','ok')};
+function msg(id,t,k){const e=$(id);e.textContent=t;e.className='msg '+(k||'')}
+
+// ---------- helpers ----------
+const slug=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40)||'video';
+const mmss=d=>{d=Math.round(d);return Math.floor(d/60)+':'+String(d%60).padStart(2,'0')};
+function nextId(){let m=0;items.forEach(i=>{const x=/^r(\d+)$/.exec(i.id||'');if(x)m=Math.max(m,+x[1])});return 'r'+String(m+1).padStart(2,'0')}
+function refreshCats(){$('cats').innerHTML=[...new Set(items.map(i=>i.category).filter(Boolean))].map(c=>`<option value="${esc(c)}">`).join('')}
+const b64=b=>new Promise((res,rej)=>{if(typeof b==='string')return res(btoa(unescape(encodeURIComponent(b))));const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(b)});
+
+function probeFile(file){return new Promise((res,rej)=>{
+  const v=document.createElement('video');v.preload='metadata';v.muted=true;v.playsInline=true;
+  const u=URL.createObjectURL(file);v.src=u;
+  v.onloadedmetadata=()=>{v.currentTime=Math.min(1,(v.duration||2)/2)};
+  v.onseeked=()=>{
+    const W=480,H=640,c=document.createElement('canvas');c.width=W;c.height=H;
+    const vr=v.videoWidth/v.videoHeight,tr=W/H;let sw,sh,sx,sy;
+    if(vr>tr){sh=v.videoHeight;sw=sh*tr;sx=(v.videoWidth-sw)/2;sy=0}else{sw=v.videoWidth;sh=sw/tr;sx=0;sy=(v.videoHeight-sh)/2}
+    c.getContext('2d').drawImage(v,sx,sy,sw,sh,0,0,W,H);
+    c.toBlob(b=>{const d=v.duration;URL.revokeObjectURL(u);res({dur:mmss(d),thumb:b})},'image/jpeg',.8);
+  };
+  v.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('Cannot read this video. Please use MP4 (H.264).'))};
+})}
+function probeUrl(url){return new Promise(res=>{const v=document.createElement('video');v.preload='metadata';v.onloadedmetadata=()=>res(mmss(v.duration));v.onerror=()=>res('');v.src=url;setTimeout(()=>res(''),8000)})}
+
+// ---------- form ----------
+function seg(id,cb){$(id).onclick=e=>{const b=e.target.closest('button');if(!b)return;$(id).querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));cb(b.dataset.m)}}
+seg('srcSeg',m=>{srcMode=m;$('srcFile').hidden=m!='file';$('srcUrl').hidden=m!='url'});
+seg('thSeg',m=>{thMode=m;$('tf').hidden=m!='file';$('tu').hidden=m!='url';showThumb()});
+function setSeg(id,m){$(id).querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.m===m))}
+function showThumb(){
+  let src='';
+  if(thMode=='auto'&&cur.thumb)src=URL.createObjectURL(cur.thumb);
+  else if(thMode=='file'&&$('tf').files[0])src=URL.createObjectURL($('tf').files[0]);
+  else if(thMode=='url'&&/^https?:/.test($('tu').value))src=$('tu').value;
+  $('tp').hidden=!src;if(src)$('tp').src=src;
+}
+$('vf').onchange=async()=>{
+  const f=$('vf').files[0];cur={file:null,thumb:null,dur:''};$('pv').hidden=true;
+  if(!f)return;
+  if(!/\.mp4$/i.test(f.name)&&f.type!='video/mp4'){msg('fm','Please choose an MP4 file.','er');$('vf').value='';return}
+  msg('fm',f.size>50e6?'Large file ('+(f.size/1e6|0)+' MB): consider compressing for mobile.':'Reading video…');
+  $('pv').src=URL.createObjectURL(f);$('pv').hidden=false;
+  try{const p=await probeFile(f);cur={file:f,thumb:p.thumb,dur:p.dur};if(!$('du').value)$('du').value=p.dur;showThumb();msg('fm','Video ready ✓','ok')}
+  catch(e){msg('fm',e.message,'er')}
+};
+$('tf').onchange=showThumb;$('tu').oninput=showThumb;
+$('vu').onchange=async()=>{const u=$('vu').value.trim();if(!u)return;if(/^https?:/.test(u)){$('pv').src=u;$('pv').hidden=false}
+  if(!$('du').value){const d=await probeUrl(u);if(d)$('du').value=d}};
+
+function resetForm(){
+  editing=null;cur={file:null,thumb:null,dur:''};
+  ['t','cat','vu','tu','du','lk','tg'].forEach(i=>$(i).value='');$('vf').value='';$('tf').value='';
+  $('pv').hidden=true;$('pv').removeAttribute('src');$('tp').hidden=true;
+  srcMode='file';thMode='auto';setSeg('srcSeg','file');setSeg('thSeg','auto');
+  $('srcFile').hidden=false;$('srcUrl').hidden=true;$('tf').hidden=true;$('tu').hidden=true;
+  $('ft').textContent='Add a video';$('save').textContent='Add to list';$('cancel').hidden=true;
+}
+$('cancel').onclick=()=>{resetForm();msg('fm','')};
+
+$('save').onclick=()=>{
+  const title=$('t').value.trim(),category=$('cat').value.trim();
+  if(!title||!category)return msg('fm','Title and category are required.','er');
+  const c=cfg(),old=editing?items.find(i=>i.id===editing):null,id=editing||nextId(),sl=slug(title);
+  let video='';
+  if(srcMode=='file'&&cur.file){video=`${c.f}/${id}-${sl}.mp4`;pending.set(video,cur.file)}
+  else if(srcMode=='url'&&$('vu').value.trim())video=$('vu').value.trim();
+  else if(old&&srcMode=='file')video=old.video;
+  if(!video)return msg('fm','Choose an MP4 file or enter a video link.','er');
+  let thumb='';
+  if(thMode=='auto'&&cur.thumb){thumb=`${c.f}/${id}-${sl}.jpg`;pending.set(thumb,cur.thumb)}
+  else if(thMode=='auto'&&old)thumb=old.thumb||'';
+  else if(thMode=='file'&&$('tf').files[0]){const f=$('tf').files[0],ext=(f.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'');thumb=`${c.f}/${id}-${sl}.${ext}`;pending.set(thumb,f)}
+  else if(thMode=='url')thumb=$('tu').value.trim();
+  const it={id,title,category,video,thumb,duration:$('du').value.trim(),tags:$('tg').value.trim(),likes:$('lk').value.trim()||'0',date:old?.date||new Date().toISOString().slice(0,10)};
+  if(old)items[items.indexOf(old)]=it;else items.unshift(it);
+  msg('fm',(old?'Updated':'Added')+' ✓  — now press “Publish to GitHub” or “Download videos.json”.','ok');
+  resetForm();render();
+};
+
+// ---------- list ----------
+function render(){
+  $('n').textContent=items.length;refreshCats();
+  const L=$('list');L.innerHTML='';
+  if(!items.length){L.innerHTML='<small class="h">No videos yet.</small>';return}
+  items.forEach((it,i)=>{
+    const row=document.createElement('div');row.className='item';
+    const th=document.createElement(it.thumb?'img':'div');
+    if(it.thumb){th.alt='';th.src=pending.has(it.thumb)?URL.createObjectURL(pending.get(it.thumb)):it.thumb}else th.className='ph';
+    const m=document.createElement('div');m.className='m';
+    const b=document.createElement('b');b.textContent=it.title;
+    const s=document.createElement('small');s.textContent=`${it.category} • ${it.duration||'--'} • ${it.id}${pending.has(it.video)?' • NEW (not published)':''}`;
+    m.append(b,s);
+    const ac=document.createElement('div');ac.className='ac';
+    const mk=(t,f,c)=>{const x=document.createElement('button');x.className='btn o '+(c||'');x.textContent=t;x.onclick=f;ac.append(x)};
+    mk('Edit',()=>edit(it.id));
+    mk('↑',()=>{if(i>0){[items[i-1],items[i]]=[items[i],items[i-1]];render()}});
+    mk('↓',()=>{if(i<items.length-1){[items[i+1],items[i]]=[items[i],items[i+1]];render()}});
+    mk('Delete',()=>{if(confirm('Remove “'+it.title+'” from the list?')){items.splice(i,1);render()}},'d');
+    row.append(th,m,ac);L.append(row);
+  });
+}
+function edit(id){
+  const it=items.find(i=>i.id===id);if(!it)return;
+  resetForm();editing=id;
+  $('t').value=it.title;$('cat').value=it.category;$('du').value=it.duration||'';$('lk').value=it.likes||'';
+  $('tg').value=[].concat(it.tags||[]).join(' ');
+  srcMode='url';setSeg('srcSeg','url');$('srcFile').hidden=true;$('srcUrl').hidden=false;$('vu').value=it.video;
+  thMode='url';setSeg('thSeg','url');$('tu').hidden=false;$('tu').value=it.thumb||'';showThumb();
+  $('ft').textContent='Edit video';$('save').textContent='Save changes';$('cancel').hidden=false;
+  scrollTo({top:0,behavior:'smooth'});
+}
+
+// ---------- load / export ----------
+async function loadSite(){
+  try{const r=await fetch('videos.json?t='+Date.now());if(!r.ok)throw 0;items=await r.json();render();msg('fm','Loaded '+items.length+' videos','ok')}
+  catch(e){items=[];render();msg('fm','Could not load videos.json (open this page from your site, or use “Open videos.json”).','er')}
+}
+$('reload').onclick=()=>{if(!pending.size||confirm('Unpublished new videos will be lost. Reload?')){pending.clear();loadSite()}};
+$('jf').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(!Array.isArray(j))throw 0;items=j;render()}catch(x){alert('Not a valid videos.json')}};
+const jsonText=()=>JSON.stringify(items,null,2)+'\n';
+$('dl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([jsonText()],{type:'application/json'}));a.download='videos.json';a.click();
+  if(pending.size)log('Note: also upload these files to your repo:\n'+[...pending.keys()].join('\n'))};
+$('cp').onclick=async()=>{try{await navigator.clipboard.writeText(jsonText());log('JSON copied.')}catch(e){log('Copy failed; use Download.')}};
+function log(t){const l=$('log');l.hidden=false;l.textContent+=t+'\n';l.scrollTop=l.scrollHeight}
+
+// ---------- GitHub publish ----------
+async function gh(path,method,body){
+  const c=cfg();
+  return fetch(`https://api.github.com/repos/${encodeURIComponent(c.o)}/${encodeURIComponent(c.r)}/contents/${path.split('/').map(encodeURIComponent).join('/')}${method=='GET'?'?ref='+encodeURIComponent(c.b)+'&t='+Date.now():''}`,
+   {method,headers:{Authorization:'Bearer '+c.t,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},body});
+}
+async function putFile(path,data,message){
+  const c=cfg();let sha;
+  const g=await gh(path,'GET');if(g.status==200)sha=(await g.json()).sha;
+  else if(g.status==401||g.status==403||(g.status==404&&false))throw new Error('GitHub denied access (check token permissions).');
+  const r=await gh(path,'PUT',JSON.stringify({message,content:await b64(data),branch:c.b,sha}));
+  if(!r.ok){let m='';try{m=(await r.json()).message}catch(e){}throw new Error(path+': '+(m||r.status))}
+}
+$('pub').onclick=async()=>{
+  const c=cfg();$('log').textContent='';
+  if(!c.o||!c.r||!c.t){log('Fill in GitHub username, repository and token first.');return}
+  $('pub').disabled=true;
+  try{
+    const used=[...pending.entries()].filter(([p])=>items.some(i=>i.video===p||i.thumb===p));
+    for(const [p,f] of used){log('Uploading '+p+' …');await putFile(p,f,'Add '+p.split('/').pop());log('  done ✓')}
+    log('Updating videos.json …');await putFile('videos.json',jsonText(),'Update videos.json');
+    pending.clear();render();
+    log('\n✓ Published! The app will show changes in 1–2 minutes (GitHub Pages rebuild).');
+  }catch(e){log('\n✗ '+e.message)}
+  $('pub').disabled=false;
+};
+
+loadCfg();resetForm();loadSite();
+</script>
+</body>
+</html>
