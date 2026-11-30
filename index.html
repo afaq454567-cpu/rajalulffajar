@@ -135,7 +135,13 @@ $('clr').onclick=()=>{$('q').value='';query='';$('clr').hidden=true;draw();$('q'
    The first tap on a card starts it WITH sound (a real user gesture), and because
    the same element keeps playing, browsers (Chrome, Safari/iOS, WebViews) let every
    following swipe autoplay with sound too. */
-let io=null,pv=null,cur=-1,L=[],soundBlocked=false,userPaused=false,tt=0,wd=0;
+let io=null,pv=null,nx=null,cur=-1,L=[],soundBlocked=false,userPaused=false,tt=0,wd=0,wd2=0,stallT=0,t0=0,curLow=false,forceLow=false,lowT=0;
+/* ---- automatic quality: use the "low" file on slow / data-saver connections ---- */
+const conn=()=>navigator.connection||navigator.mozConnection||navigator.webkitConnection||{};
+const slowNet=()=>{const c=conn();return !!(c.saveData||/^(slow-2g|2g|3g)$/.test(c.effectiveType||'')||(c.downlink&&c.downlink<1.5))};
+const wantLow=x=>!!(x&&x.low&&(forceLow||slowNet()));
+function goLow(){clearTimeout(lowT);forceLow=true;lowT=setTimeout(()=>forceLow=false,90000)}   // re-test the network after 90 s
+try{conn().addEventListener&&conn().addEventListener('change',()=>{forceLow=false})}catch(e){}
 const slideEl=i=>$('v').querySelector('.s[data-i="'+i+'"]');
 function toast(m){const e=$('tt');e.textContent=m;e.style.display='block';clearTimeout(tt);tt=setTimeout(()=>e.style.display='none',3500)}
 function setMuteBtn(){$('m').textContent=(muted||soundBlocked)?'🔇':'🔊'}
@@ -150,14 +156,24 @@ function getVideo(){
   pv.setAttribute('playsinline','');pv.setAttribute('webkit-playsinline','');
   pv.setAttribute('controlsList','nodownload noremoteplayback');
   pv.addEventListener('timeupdate',()=>{const s=slideEl(cur);if(s&&pv.duration)s.querySelector('.bar i').style.width=(pv.currentTime/pv.duration*100)+'%'});
-  const ready=()=>{clearTimeout(wd);const s=slideEl(cur);s&&s.classList.remove('ld','er')};
+  const ready=()=>{
+    clearTimeout(wd);clearTimeout(wd2);clearTimeout(stallT);
+    const s=slideEl(cur);s&&s.classList.remove('ld','er');
+    if(t0){const d=performance.now()-t0;t0=0;if(d>3500&&L[cur]&&L[cur].low&&!curLow)goLow()}   // slow start → next videos use low quality
+  };
   // vertical video on a vertical screen fills it like real reels; other shapes are never cropped
   pv.addEventListener('loadedmetadata',()=>{pv.style.objectFit=(pv.videoHeight>=pv.videoWidth&&innerHeight>innerWidth)?'cover':'contain'});
   pv.addEventListener('playing',ready);pv.addEventListener('canplay',ready);
-  pv.addEventListener('waiting',()=>{const s=slideEl(cur);s&&!pv.paused&&s.classList.add('ld')});
+  pv.addEventListener('waiting',()=>{
+    const s=slideEl(cur);s&&!pv.paused&&s.classList.add('ld');
+    clearTimeout(stallT);
+    if(!pv.paused&&!curLow&&L[cur]&&L[cur].low)stallT=setTimeout(()=>{if(pv.readyState<3)downgrade(cur,true)},3000);   // buffering > 3 s
+  });
+  pv.addEventListener('canplaythrough',()=>preloadNext(),{once:false});
   pv.addEventListener('error',()=>{
     if(!pv.getAttribute('src'))return;
-    clearTimeout(wd);
+    clearTimeout(wd);clearTimeout(wd2);clearTimeout(stallT);
+    if(L[cur]&&L[cur].low&&!curLow){downgrade(cur,false);return}   // high-quality file failed → try the low one
     const c=pv.error&&pv.error.code;
     showErr(cur,c==2?'Network problem while loading the video.<br>Tap to try again.':c==3?'This video file is damaged or uses an unsupported codec.<br>Re-export it as H.264 MP4.':'The video file was not found or its format is not supported.<br>Check the file is published and is H.264 MP4. Tap to retry.');
   });
@@ -167,7 +183,7 @@ function startPlay(el){
   const p=el.play();
   if(p&&p.catch)p.catch(err=>{
     if(err&&err.name==='AbortError')return;            // a newer video replaced this one
-    if(!el.muted){                                      // browser refused sound: play silently, ask for a tap
+    if(err&&err.name==='NotAllowedError'&&!el.muted){   // browser refused sound: play silently, ask for a tap
       el.muted=true;soundBlocked=true;setMuteBtn();
       toast('Tap the screen to turn sound on 🔊');
       const q=el.play();q&&q.catch(()=>{});
@@ -177,6 +193,23 @@ function startPlay(el){
 function unmute(){
   muted=false;soundBlocked=false;setMuteBtn();$('tt').style.display='none';
   if(pv){pv.muted=false;if(!userPaused)startPlay(pv)}
+}
+function downgrade(i,keepTime){
+  const x=L[i];if(i!==cur||!x||!x.low||curLow)return;
+  const t=keepTime?pv.currentTime:0;
+  goLow();curLow=true;t0=0;
+  pv.src=x.low;
+  if(t>0.5)pv.addEventListener('loadedmetadata',()=>{try{pv.currentTime=t}catch(e){}},{once:true});
+  if(!userPaused)startPlay(pv);
+  toast('Slow internet — switched to data-saver quality');
+  clearTimeout(wd2);wd2=setTimeout(()=>{if(cur===i&&pv.readyState<3)showErr(i,'Still not loading.<br>Check your internet connection. Tap to try again.')},10000);
+}
+function preloadNext(){
+  // quietly buffer the start of the next reel so the swipe feels instant (skipped on slow / data-saver networks)
+  if(!open||slowNet()||forceLow)return;
+  const x=L[cur+1];if(!x||!x.video)return;
+  if(!nx){nx=document.createElement('video');nx.muted=true;nx.preload='auto';nx.playsInline=true}
+  const u=x.video;if(nx.getAttribute('src')!==u)nx.src=u;
 }
 function activate(i,force){
   if(i===cur&&!force)return;
@@ -188,10 +221,17 @@ function activate(i,force){
   s.classList.remove('er');s.classList.add('ld');
   s.querySelector('.bar i').style.width='0';
   el.muted=muted||soundBlocked;
-  el.src=x.video;
+  curLow=wantLow(x);t0=performance.now();
+  clearTimeout(stallT);clearTimeout(wd2);
+  el.src=curLow?x.low:x.video;
   startPlay(el);
   clearTimeout(wd);
-  wd=setTimeout(()=>{if(cur===i&&el.readyState<3)showErr(i,'Still not loading after 12 seconds.<br>The file may be too big or not optimized for streaming.<br>Tap to try again.')},12000);
+  // 6 s with nothing: switch to the low-quality file if there is one; otherwise give up after 12 s with a clear message
+  wd=setTimeout(()=>{
+    if(cur!==i||el.readyState>=3)return;
+    if(x.low&&!curLow){downgrade(i,false);return}
+    wd2=setTimeout(()=>{if(cur===i&&el.readyState<3)showErr(i,'Still not loading after 12 seconds.<br>The file may be too big or not optimized for streaming.<br>Tap to try again.')},6000);
+  },6000);
   const id=vid(x);if(!watched.has(id)){watched.add(id);post('watched')}
 }
 function play(start){
@@ -237,7 +277,8 @@ function tog(k,id,b,on,off){
 }
 function closeUI(){
   const v=$('v');
-  io&&io.disconnect();io=null;clearTimeout(wd);
+  io&&io.disconnect();io=null;clearTimeout(wd);clearTimeout(wd2);clearTimeout(stallT);
+  if(nx){nx.removeAttribute('src');nx.load()}
   if(pv){pv.pause();pv.removeAttribute('src');pv.load();if(pv.parentNode)pv.parentNode.removeChild(pv)}
   cur=-1;soundBlocked=false;
   v.style.display='none';v.innerHTML='';$('top').style.display='none';$('tt').style.display='none';document.body.style.overflow='';
