@@ -8,7 +8,9 @@
 <style>
 :root{--bg1:#0b3a2c;--bg2:#041a13;--gold:#e9b949;--cream:#f3e7d3;--card:#0e3a2d;
 --sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px)}
-*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+body{-webkit-user-select:none;user-select:none}
+input{-webkit-user-select:text;user-select:text}
 html{-webkit-text-size-adjust:100%}
 body{min-height:100vh;min-height:100dvh;background:linear-gradient(var(--bg1),var(--bg2)) fixed;color:var(--cream);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
 padding:calc(12px + var(--st)) calc(14px + var(--sr)) calc(20px + var(--sb)) calc(14px + var(--sl))}
@@ -79,6 +81,7 @@ const sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const post=m=>{try{App.postMessage(m)}catch(e){}};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const vid=x=>x.id||x.video;
+const isNew=x=>x.date&&(Date.now()-new Date(x.date))<7*864e5;
 const tagsOf=x=>[].concat(x.tags||[]).join(' ');
 const cssUrl=u=>'url("'+String(u).replace(/["\\\n]/g,'')+'")';
 
@@ -88,8 +91,9 @@ async function load(){
     const r=await fetch('videos.json?t='+Date.now());
     if(!r.ok)throw 0;
     all=await r.json();
+    all.sort((a,b)=>(b.date||'').localeCompare(a.date||'')); // newest first
     chips();draw();
-  }catch(e){$('grid').innerHTML='<div class="msg">Could not load videos.<br>Check videos.json and your connection.</div>'}
+  }catch(e){$('grid').innerHTML='<div class="msg">Could not load videos.<br>Please check your internet connection.</div>'}
 }
 function chips(){
   const cats=['All',...new Set(all.map(x=>x.category).filter(Boolean))];
@@ -109,7 +113,7 @@ const list=()=>{
 function draw(){
   const l=list();
   $('count').textContent=l.length?`${l.length} video${l.length>1?'s':''}`:'';
-  $('grid').innerHTML=l.length?l.map((x,i)=>`<div class="c ${x.thumb?'':'ph'}" style="--h:${(i*37+150)%360}" data-i="${i}" role="button" tabindex="0"><em class="play" style="font-style:normal">▶</em><b>${esc(x.duration)}</b><span>${esc(x.title)}</span></div>`).join(''):`<div class="msg">${cat=='Saved'?'No saved videos yet':query?'No videos match “'+esc(query)+'”':'No videos yet'}</div>`;
+  $('grid').innerHTML=l.length?l.map((x,i)=>`<div class="c ${x.thumb?'':'ph'}" style="--h:${(i*37+150)%360}" data-i="${i}" role="button" tabindex="0"><em class="play" style="font-style:normal">${isNew(x)?'NEW':'▶'}</em><b>${esc(x.duration)}</b><span>${esc(x.title)}</span></div>`).join(''):`<div class="msg">${cat=='Saved'?'No saved videos yet':query?'No videos match “'+esc(query)+'”':'No videos yet'}</div>`;
   $('grid').querySelectorAll('.c:not(.ph)').forEach(e=>e.style.backgroundImage=cssUrl(l[+e.dataset.i].thumb));
 }
 $('chips').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;cat=b.dataset.c;chips();draw()};
@@ -122,10 +126,10 @@ $('clr').onclick=()=>{$('q').value='';query='';$('clr').hidden=true;draw();$('q'
 let io1,io2;
 function play(start){
   const l=list(),v=$('v'),likes=ls('likes',[]),saved=ls('saved',[]);
-  v.innerHTML=l.map((x,i)=>`<section class="s" data-i="${i}"><video data-src="${esc(x.video)}" poster="${esc(x.thumb||'')}" loop playsinline webkit-playsinline preload="none"></video>
+  v.innerHTML=l.map((x,i)=>`<section class="s" data-i="${i}"><video data-src="${esc(x.video)}" poster="${esc(x.thumb||'')}" loop playsinline webkit-playsinline preload="none" controlsList="nodownload noremoteplayback" disablePictureInPicture></video>
   <div class="flash"></div><div class="bar"><i></i></div>
   <div class="i"><b>${esc(x.title)}</b><small>${esc(tagsOf(x))}</small></div>
-  <div class="a"><button data-l="${esc(vid(x))}" aria-label="Like">${likes.includes(vid(x))?'❤️':'🤍'}</button><span>${esc(x.likes||'')}</span><button data-s="${esc(vid(x))}" aria-label="Save">${saved.includes(vid(x))?'🔖':'📑'}</button><button data-sh="${i}" aria-label="Share">↗</button></div></section>`).join('');
+  <div class="a"><button data-l="${esc(vid(x))}" aria-label="Like">${likes.includes(vid(x))?'❤️':'🤍'}</button><span>${esc(x.likes||'')}</span><button data-s="${esc(vid(x))}" aria-label="Save">${saved.includes(vid(x))?'🔖':'📑'}</button></div></section>`).join('');
   v.style.display='block';$('top').style.display='flex';document.body.style.overflow='hidden';
   if(!open){history.pushState({p:1},'');open=true}
   v.onclick=e=>{
@@ -133,7 +137,6 @@ function play(start){
     if(b){
       if(b.dataset.l){tog('likes',b.dataset.l,b,'❤️','🤍')}
       else if(b.dataset.s){tog('saved',b.dataset.s,b,'🔖','📑')}
-      else if(b.dataset.sh!==undefined){share(l[+b.dataset.sh])}
       return;
     }
     const s=e.target.closest('.s');if(!s)return;
@@ -175,11 +178,6 @@ function tog(k,id,b,on,off){
   sv(k,a);b.textContent=i<0?on:off;
   if(k=='saved')chips();
 }
-async function share(x){
-  const text=x.title+' - رجال الفجر';
-  try{if(navigator.share){await navigator.share({title:x.title,text,url:location.href.split('#')[0]});return}}catch(e){return}
-  try{await navigator.clipboard.writeText(text+' '+location.href);alert('Link copied')}catch(e){}
-}
 function closeUI(){
   const v=$('v');
   v.querySelectorAll('video').forEach(e=>{e.pause();e.removeAttribute('src');e.load()});
@@ -198,6 +196,7 @@ document.addEventListener('keydown',e=>{
   else if(e.key=='ArrowUp'){e.preventDefault();v.scrollBy({top:-v.clientHeight,behavior:'smooth'})}
   else if(e.key==' '){e.preventDefault();const s=[...v.querySelectorAll('.s')].find(s=>Math.abs(s.getBoundingClientRect().top)<v.clientHeight/2);if(s)s.click()}
 });
+document.addEventListener('contextmenu',e=>e.preventDefault());
 load();
 </script>
 </body>
