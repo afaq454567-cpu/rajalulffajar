@@ -102,6 +102,9 @@ details summary{cursor:pointer;color:var(--gold);font-size:14px}
   <div id="srcFile"><input type="file" id="vf" accept="video/mp4,.mp4"><small class="h">MP4 (H.264), vertical 720×1280, under ~20 MB is best.</small></div>
   <div id="srcUrl" hidden><input id="vu" placeholder="https://…/video.mp4  or  videos/name.mp4"></div>
   <video id="pv" controls playsinline hidden></video>
+  <label>Low-quality version <span style="opacity:.7">(optional — used on slow internet)</span></label>
+  <input type="file" id="lf" accept="video/mp4,.mp4">
+  <small class="h" id="lh">The same video made smaller (360×640, about 1–4 MB). The app switches to it automatically when the viewer’s internet is slow. See README for the one-click converter.</small>
   <label>Thumbnail</label>
   <div class="seg" id="thSeg"><button data-m="auto" class="on">Auto from video</button><button data-m="file">Upload image</button><button data-m="url">Link</button><button data-m="none">None</button></div>
   <input type="file" id="tf" accept="image/*" hidden style="margin-top:8px">
@@ -217,7 +220,8 @@ $('cpw').onclick=async()=>{
 };
 
 /* ================= Video manager ================= */
-let items=[],pending=new Map(),editing=null,srcMode='file',thMode='auto',cur={file:null,thumb:null,dur:''};
+const LOWHINT='The same video made smaller (360×640, about 1–4 MB). The app switches to it automatically when the viewer’s internet is slow. See README for the one-click converter.';
+let lowFile=null,items=[],pending=new Map(),editing=null,srcMode='file',thMode='auto',cur={file:null,thumb:null,dur:''};
 function cfg(){
   let o=$('go').value.trim(),r=$('gr').value.trim();
   const m=/github\.com\/([^\/\s]+)\/([^\/\s#?]+)/i.exec(r)||/github\.com\/([^\/\s]+)\/([^\/\s#?]+)/i.exec(o);
@@ -231,6 +235,41 @@ const mmss=d=>{d=Math.round(d);return Math.floor(d/60)+':'+String(d%60).padStart
 function nextId(){let m=0;items.forEach(i=>{const x=/^r(\d+)$/.exec(i.id||'');if(x)m=Math.max(m,+x[1])});return 'r'+String(m+1).padStart(2,'0')}
 function refreshCats(){$('cats').innerHTML=[...new Set(items.map(i=>i.category).filter(Boolean))].map(c=>`<option value="${esc(c)}">`).join('')}
 const b64=b=>new Promise((res,rej)=>{if(typeof b==='string')return res(btoa(unescape(encodeURIComponent(b))));const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(b)});
+/* Lossless "fast start": moves the MP4 index (moov) before the video data (mdat) so playback
+   can begin before the whole file is downloaded. Returns the same file if it is already fast
+   or if the structure is unusual. */
+async function faststart(file){
+  const u32=(dv,o)=>dv.getUint32(o),tp=(dv,o)=>String.fromCharCode(dv.getUint8(o),dv.getUint8(o+1),dv.getUint8(o+2),dv.getUint8(o+3));
+  const boxes=[];let pos=0;
+  while(pos+8<=file.size){
+    const dv=new DataView(await file.slice(pos,pos+16).arrayBuffer());
+    let size=u32(dv,0),hdr=8;const type=tp(dv,4);
+    if(size===1){size=Number(dv.getBigUint64(8));hdr=16}else if(size===0)size=file.size-pos;
+    if(size<hdr||pos+size>file.size)return file;
+    boxes.push({type,size,hdr,pos});pos+=size;
+  }
+  const mi=boxes.findIndex(b=>b.type==='moov'),di=boxes.findIndex(b=>b.type==='mdat');
+  if(mi<0||di<0||mi<di)return file;                                   // already fast / not a normal MP4
+  if(boxes.some(b=>b.type==='moof')||boxes.filter(b=>b.type==='mdat').length!==1)return file;
+  const moov=boxes[mi],mdat=boxes[di];
+  if(moov.size>64e6)return file;
+  const buf=new Uint8Array(await file.slice(moov.pos,moov.pos+moov.size).arrayBuffer());
+  const dv=new DataView(buf.buffer),delta=moov.size;
+  const walk=(start,end)=>{
+    let p=start;
+    while(p+8<=end){
+      let size=u32(dv,p),hdr=8;const t=tp(dv,p+4);
+      if(size===1){size=Number(dv.getBigUint64(p+8));hdr=16}else if(size===0)size=end-p;
+      if(size<hdr||p+size>end)throw new Error('bad box');
+      if(t==='stco'){const n=u32(dv,p+hdr+4);for(let i=0;i<n;i++){const o=p+hdr+8+i*4,v=u32(dv,o)+delta;if(v>0xFFFFFFFF)throw new Error('offset overflow');dv.setUint32(o,v)}}
+      else if(t==='co64'){const n=u32(dv,p+hdr+4);for(let i=0;i<n;i++){const o=p+hdr+8+i*8;dv.setBigUint64(o,dv.getBigUint64(o)+BigInt(delta))}}
+      else if(t==='trak'||t==='mdia'||t==='minf'||t==='stbl')walk(p+hdr,p+size);
+      p+=size;
+    }
+  };
+  try{walk(moov.hdr,buf.length)}catch(e){return file}
+  return new Blob([file.slice(0,mdat.pos),buf,file.slice(mdat.pos,moov.pos),file.slice(moov.pos+moov.size)],{type:'video/mp4'});
+}
 
 function probeFile(file){return new Promise((res,rej)=>{
   const v=document.createElement('video');v.preload='metadata';v.muted=true;v.playsInline=true;
@@ -262,10 +301,23 @@ $('vf').onchange=async()=>{
   const f=$('vf').files[0];cur={file:null,thumb:null,dur:''};$('pv').hidden=true;
   if(!f)return;
   if(!/\.mp4$/i.test(f.name)&&f.type!='video/mp4'){msg('fm','Please choose an MP4 file.','er');$('vf').value='';return}
-  msg('fm',f.size>50e6?'Large file ('+(f.size/1e6|0)+' MB): consider compressing for mobile.':'Reading video…');
+  msg('fm','Reading video…');
   $('pv').src=URL.createObjectURL(f);$('pv').hidden=false;
-  try{const p=await probeFile(f);cur={file:f,thumb:p.thumb,dur:p.dur};if(!$('du').value)$('du').value=p.dur;showThumb();msg('fm','Video ready ✓','ok')}
-  catch(e){msg('fm',e.message,'er')}
+  try{
+    const p=await probeFile(f);
+    let file=f,note='';
+    try{const fx=await faststart(f);if(fx!==f){file=fx;note=' Optimized for fast start ✓.'}}catch(e){}
+    cur={file,thumb:p.thumb,dur:p.dur};if(!$('du').value)$('du').value=p.dur;showThumb();
+    const mb=file.size/1e6;
+    msg('fm','Video ready ✓ ('+mb.toFixed(1)+' MB).'+note+(mb>25?' ⚠ Large file: it will start slowly on mobile data. Please compress it (see README) or add a Low-quality version.':''),mb>25?'er':'ok');
+  }catch(e){msg('fm',e.message,'er')}
+};
+$('lf').onchange=async()=>{
+  const f=$('lf').files[0];lowFile=null;
+  if(!f)return;
+  if(!/\.mp4$/i.test(f.name)&&f.type!='video/mp4'){msg('fm','The low-quality version must be an MP4 file.','er');$('lf').value='';return}
+  try{lowFile=await faststart(f)}catch(e){lowFile=f}
+  msg('fm','Low-quality version ready ✓ ('+(lowFile.size/1e6).toFixed(1)+' MB)'+(lowFile.size>6e6?' — this is big for a “low” version; aim for under ~4 MB.':''),lowFile.size>6e6?'er':'ok');
 };
 $('tf').onchange=showThumb;$('tu').oninput=showThumb;
 $('vu').onchange=async()=>{const u=$('vu').value.trim();if(!u)return;if(/^https?:/.test(u)){$('pv').src=u;$('pv').hidden=false}
@@ -273,7 +325,7 @@ $('vu').onchange=async()=>{const u=$('vu').value.trim();if(!u)return;if(/^https?
 
 function resetForm(){
   editing=null;cur={file:null,thumb:null,dur:''};
-  ['t','cat','vu','tu','du','lk','tg'].forEach(i=>$(i).value='');$('vf').value='';$('tf').value='';
+  ['t','cat','vu','tu','du','lk','tg'].forEach(i=>$(i).value='');$('vf').value='';$('tf').value='';$('lf').value='';lowFile=null;$('lh').textContent=LOWHINT;
   $('pv').hidden=true;$('pv').removeAttribute('src');$('tp').hidden=true;
   srcMode='file';thMode='auto';setSeg('srcSeg','file');setSeg('thSeg','auto');
   $('srcFile').hidden=false;$('srcUrl').hidden=true;$('tf').hidden=true;$('tu').hidden=true;
@@ -290,12 +342,14 @@ $('save').onclick=()=>{
   else if(srcMode=='url'&&$('vu').value.trim())video=$('vu').value.trim();
   else if(old&&srcMode=='file')video=old.video;
   if(!video)return msg('fm','Choose an MP4 file or enter a video link.','er');
+  let low=old&&old.low||'';
+  if(lowFile){low=`${c.f}/${id}-${sl}-low.mp4`;pending.set(low,lowFile)}
   let thumb='';
   if(thMode=='auto'&&cur.thumb){thumb=`${c.f}/${id}-${sl}.jpg`;pending.set(thumb,cur.thumb)}
   else if(thMode=='auto'&&old)thumb=old.thumb||'';
   else if(thMode=='file'&&$('tf').files[0]){const f=$('tf').files[0],ext=(f.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'');thumb=`${c.f}/${id}-${sl}.${ext}`;pending.set(thumb,f)}
   else if(thMode=='url')thumb=$('tu').value.trim();
-  const it={id,title,category,video,thumb,duration:$('du').value.trim(),tags:$('tg').value.trim(),likes:$('lk').value.trim()||'0',date:old?.date||new Date().toISOString().slice(0,10)};
+  const it={id,title,category,video,...(low?{low}:{}),thumb,duration:$('du').value.trim(),tags:$('tg').value.trim(),likes:$('lk').value.trim()||'0',date:old?.date||new Date().toISOString().slice(0,10)};
   if(old)items[items.indexOf(old)]=it;else items.unshift(it);
   msg('fm',(old?'Updated':'Added')+' ✓  — now press “Upload & update videos.json”.','ok');
   resetForm();render();
@@ -329,6 +383,7 @@ function edit(id){
   $('tg').value=[].concat(it.tags||[]).join(' ');
   srcMode='url';setSeg('srcSeg','url');$('srcFile').hidden=true;$('srcUrl').hidden=false;$('vu').value=it.video;
   thMode='url';setSeg('thSeg','url');$('tu').hidden=false;$('tu').value=it.thumb||'';showThumb();
+  if(it.low)$('lh').textContent='Current low-quality file: '+it.low+' (choose a new file to replace it).';
   $('ft').textContent='Edit video';$('save').textContent='Save changes';$('cancel').hidden=false;
   scrollTo({top:0,behavior:'smooth'});
 }
@@ -392,7 +447,7 @@ $('pub').onclick=async()=>{
   $('pub').disabled=true;
   try{
     log('Checking GitHub connection …');await checkConn();log('  OK ✓');
-    const used=[...pending.entries()].filter(([p])=>items.some(i=>i.video===p||i.thumb===p));
+    const used=[...pending.entries()].filter(([p])=>items.some(i=>i.video===p||i.low===p||i.thumb===p));
     for(const [p,f] of used){log('Uploading '+p+' …');await putFile(p,f,'Add '+p.split('/').pop());log('  done ✓')}
     log('Updating videos.json …');await putFile('videos.json',jsonText(),'Update videos.json');
     pending.clear();render();
