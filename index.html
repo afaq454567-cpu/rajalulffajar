@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>رجال الفجر Reels</title>
+<style>
+:root{--bg1:#0b3a2c;--bg2:#041a13;--gold:#e9b949;--cream:#f3e7d3;--card:#0e3a2d}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{min-height:100vh;background:linear-gradient(var(--bg1),var(--bg2)) fixed;color:var(--cream);font-family:system-ui,sans-serif;padding:16px}
+h1{font-family:"Amiri","Noto Naskh Arabic",serif;font-size:28px;text-align:center}
+p.sub{text-align:center;font-size:13px;opacity:.8;margin-bottom:12px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:10px}
+.chip{flex:none;padding:8px 16px;border-radius:20px;border:1px solid rgba(233,185,73,.4);background:var(--card);color:var(--cream);font-size:13px}
+.chip.on{background:var(--cream);color:#041a13}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;max-width:1100px;margin:auto}
+.c{position:relative;aspect-ratio:3/4;border-radius:16px;overflow:hidden;background:var(--card) center/cover;border:1px solid rgba(233,185,73,.3);cursor:pointer}
+.c b{position:absolute;right:8px;bottom:8px;font-size:12px;background:rgba(0,0,0,.55);padding:2px 6px;border-radius:6px}
+.c span{position:absolute;left:8px;bottom:8px;right:50px;font-size:12px;text-shadow:0 1px 4px #000}
+#v{position:fixed;inset:0;background:#000;display:none;overflow-y:scroll;scroll-snap-type:y mandatory;z-index:9}
+.s{height:100vh;height:100dvh;scroll-snap-align:start;position:relative;display:flex;align-items:center;justify-content:center}
+.s video{width:100%;height:100%;object-fit:contain;background:#000}
+.i{position:absolute;left:14px;bottom:calc(24px + env(safe-area-inset-bottom));right:90px;text-shadow:0 1px 6px #000}
+.a{position:absolute;right:12px;bottom:calc(60px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:18px;align-items:center;font-size:12px}
+.a button{background:none;border:0;color:#fff;font-size:28px}
+#x{position:fixed;top:calc(10px + env(safe-area-inset-top));left:12px;z-index:10;display:none;background:rgba(0,0,0,.5);color:#fff;border:0;border-radius:50%;width:40px;height:40px;font-size:20px}
+.msg{text-align:center;padding:40px;opacity:.8}
+</style>
+</head>
+<body>
+<h1>رجال الفجر</h1>
+<p class="sub">Inspiring Islamic Videos</p>
+<div class="chips" id="chips"></div>
+<div class="grid" id="grid"></div>
+<button id="x">✕</button>
+<div id="v"></div>
+<script>
+const $=id=>document.getElementById(id);
+let all=[],cat='All';
+const ls=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const post=m=>{try{App.postMessage(m)}catch(e){}};
+async function load(){
+  try{
+    // videos.json sits next to this file; ?t= bypasses cache so new uploads show instantly
+    const r=await fetch('videos.json?t='+Date.now());
+    all=await r.json();
+    chips();draw();
+  }catch(e){$('grid').innerHTML='<div class="msg">Could not load videos. Check videos.json</div>'}
+}
+function chips(){
+  const cats=['All',...new Set(all.map(x=>x.category).filter(Boolean))];
+  $('chips').innerHTML=cats.map(c=>`<button class="chip ${c==cat?'on':''}" data-c="${c}">${c}</button>`).join('');
+  document.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{cat=b.dataset.c;chips();draw()});
+}
+const list=()=>all.filter(x=>cat=='All'||x.category==cat);
+function draw(){
+  const l=list();
+  $('grid').innerHTML=l.length?l.map((x,i)=>`<div class="c" data-i="${i}" style="background-image:url('${x.thumb||''}')"><span>${x.title||''}</span><b>${x.duration||''}</b></div>`).join(''):'<div class="msg">No videos yet</div>';
+  document.querySelectorAll('.c').forEach(e=>e.onclick=()=>play(+e.dataset.i));
+}
+function play(start){
+  const l=list(),v=$('v'),likes=ls('likes',[]),saved=ls('saved',[]);
+  v.innerHTML=l.map((x,i)=>`<section class="s" data-i="${i}"><video src="${x.video}" poster="${x.thumb||''}" loop playsinline preload="metadata"></video>
+  <div class="i"><b>${x.title||''}</b><br><small>${(x.tags||'')}</small></div>
+  <div class="a"><button data-l="${x.video}">${likes.includes(x.video)?'❤️':'🤍'}</button><span>${x.likes||''}</span><button data-s="${x.video}">${saved.includes(x.video)?'🔖':'📑'}</button></div></section>`).join('');
+  v.style.display='block';$('x').style.display='block';document.body.style.overflow='hidden';
+  v.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>tog('likes',b.dataset.l,b,'❤️','🤍'));
+  v.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>tog('saved',b.dataset.s,b,'🔖','📑'));
+  v.querySelectorAll('video').forEach(el=>el.onclick=()=>el.paused?el.play():el.pause());
+  const io=new IntersectionObserver(es=>es.forEach(e=>{
+    const el=e.target.querySelector('video');
+    if(e.isIntersecting){el.play().catch(()=>{});post('watched')}else el.pause();
+  }),{threshold:.7});
+  v.querySelectorAll('.s').forEach(s=>io.observe(s));
+  v.scrollTop=start*innerHeight;
+}
+function tog(k,id,b,on,off){
+  const a=ls(k,[]),i=a.indexOf(id);
+  i<0?a.push(id):a.splice(i,1);
+  localStorage.setItem(k,JSON.stringify(a));b.textContent=i<0?on:off;
+}
+$('x').onclick=()=>{const v=$('v');v.querySelectorAll('video').forEach(e=>e.pause());v.style.display='none';v.innerHTML='';$('x').style.display='none';document.body.style.overflow=''};
+load();
+</script>
+</body>
+</html>
