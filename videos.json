@@ -1,5 +1,16 @@
 [
   {
+    "id": "r05",
+    "title": "What is Rijalul Fajr",
+    "category": "Fajr, Quran, Dua",
+    "video": "videos/r05-what-is-rijalul-fajr.mp4",
+    "thumb": "videos/r05-what-is-rijalul-fajr.jpg",
+    "duration": "0:05",
+    "tags": "#fajr #reminder",
+    "likes": "300",
+    "date": "2026-12-03"
+  },
+  {
     "id": "r04",
     "title": "Arab Rijalul Fajr",
     "category": "Fajr, Quran, Dua",
