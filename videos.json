@@ -1,5 +1,16 @@
 [
   {
+    "id": "r04",
+    "title": "Arab Rijalul Fajr",
+    "category": "Fajr, Quran, Dua",
+    "video": "videos/r04-arab-rijalul-fajr.mp4",
+    "thumb": "videos/r04-arab-rijalul-fajr.jpg",
+    "duration": "0:19",
+    "tags": "#fajr #reminder",
+    "likes": "200",
+    "date": "2026-12-03"
+  },
+  {
     "id": "r03",
     "title": "Rijalul Fajr in Pakistan",
     "category": "Fajr, Quran, Dua",
